@@ -32,7 +32,8 @@ CI。EOS 无法验证的字段——批准人姓名、策略锁或豁免中的 `
 轨道无法证明职责分离，EOS 的输出只是辅助证据，不能作为唯一的审计证据。EOS 已封版为参考实现：只做安全修复
 与缺陷修复（[ADR-024](docs/adr/024-trust-boundary-and-seal.md)）。自 eos-2.8.0 起，平台一侧的设置只需由人运行
 一条命令——`node .github/eos/harden-github.mjs`——而 agent 以它自己的 GitHub 账户工作，不持有管理员权限
-（[ADR-025](docs/adr/025-agent-safe-setup-and-trust-anchors.md)，用户手册附录 D）。
+（[ADR-025](docs/adr/025-agent-safe-setup-and-trust-anchors.md)，用户手册附录 D）。自 eos-2.9.0 起，它可以
+在你自己的电脑用户下运行，而你的 GitHub 权限不留在它使用的工具里（[ADR-026](docs/adr/026-one-computer-user.md)）。
 
 ## 为什么需要 EOS
 

@@ -32,12 +32,14 @@
 
 ## 1. Win back the "enforcement authority" axis (~+4 points) — every real repo should do this
 
-- [ ] Agent account: the agent works as its own GitHub account, without admin rights or the `workflow` scope, in its own computer user
+- [ ] Agent account: the agent works as its own GitHub account, without admin rights or the `workflow` scope, and no tool it can use holds yours
   - **Why**: an agent working with *your* credentials can do whatever you can — merge, change the rules, push
-    a release tag. The rules below hold it only when it is someone else. (ADR-025; the audit of 2026-10-31.)
+    a release tag. The rules below hold it only when it is someone else. (ADR-025, ADR-026; the audit of 2026-10-31.)
   - **Steps**: once per computer — Appendix D.5 (create the account and a token with `repo` and `read:org`, never
-    `workflow`; a separate computer user; sign `gh` in as the agent there).
-  - **Verify**: in the agent's terminal, `gh auth status` names the agent's account; `node .github/eos/harden-github.mjs --check --bot <agent-login>` shows ✓ agent account.
+    `workflow`; sign `gh` in as the agent and only the agent; turn off the other places that hand out your
+    GitHub access — VS Code's git sign-in, a GitHub MCP server with write access, a stored password, an SSH key).
+    The agent may run as you; a separate computer user is optional (ADR-026).
+  - **Verify**: `gh auth status` names the agent's account only; `node .github/eos/harden-github.mjs --check --bot <agent-login>` shows ✓ agent account and ✓ on every line under *this computer*.
 
 - [ ] Branch protection: default branch requires a PR + the required check `verify` + Code Owner review
   - **Why**: without it, CI is only a "green-light suggestion" — anyone with write access (or an agent granted

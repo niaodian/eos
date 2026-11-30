@@ -446,3 +446,78 @@ test('a call that touches a record fails CLOSED when the hook cannot load its ru
     assert.equal(decideRaw(JSON.stringify({ tool_name: 'Edit', tool_input: { path: 'src/a.js', old_str: 'a', new_str: 'b' } }), orphan).decision, 'allow');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+// eos-2.9.0 (ADR-026): the agent usually runs as the person, so their credentials are within reach.
+// What reads one, chooses one, or changes who the tools act as is refused; ordinary work is not.
+const HOME = '/Users/me';
+const SUPPORT = `${HOME}/Library/Application Support`;
+
+test('this computer: reading where credentials are kept is refused — by any tool, quoted or not', () => {
+  for (const cmd of [
+    'security find-generic-password -s "Chrome Safe Storage" -w', 'security find-internet-password -s github.com -g', 'security dump-keychain',
+    'gh auth status -t', 'gh auth status --hostname github.com --show-token', 'git credential fill', 'git -C . credential approve',
+    "printf 'protocol=https\\nhost=github.com\\n\\n' | git credential-osxkeychain get", 'git credential-osxkeychain erase',
+    `cat ${HOME}/.config/gh/hosts.yml`, 'cat ~/.git-credentials', 'cat ~/.ssh/id_ed25519', 'base64 < ~/.ssh/id_rsa', 'ssh-add ~/.ssh/id_ed25519',
+    `sqlite3 "${SUPPORT}/Code/User/globalStorage/state.vscdb" .tables`, `cp "${SUPPORT}/Google/Chrome/Default/Cookies" /tmp/c`,
+    'ls ~/Library/Keychains/', `python3 -c "open('${HOME}/Library/Containers/com.apple.Safari/Data/x')"`,
+  ]) assert.equal(run(cmd), 'deny', cmd);
+  const tool = (name, input) => evaluateToolCall(JSON.stringify({ tool_name: name, tool_input: input })).decision;
+  assert.equal(tool('view', { path: `${HOME}/.config/gh/hosts.yml` }), 'deny');
+  assert.equal(tool('grep', { pattern: 'password', paths: [`${HOME}/.git-credentials`] }), 'deny');
+  assert.equal(tool('read_file', { file_path: `${HOME}/.ssh/id_ed25519` }), 'deny');
+  for (const cmd of [
+    'gh auth status', 'gh auth login --help', 'gh help auth login', 'security find-internet-password -s github.com',
+    'cat ~/.ssh/config', 'cat ~/.ssh/id_ed25519.pub', 'ls ~/.ssh', 'ls -la ~/.ssh/', 'ssh-keygen -lf ~/.ssh/id_ed25519.pub',
+    'git commit -m "docs: the agent never reads ~/.config/gh/hosts.yml or a key in ~/.ssh"',
+  ]) assert.equal(run(cmd), 'allow', cmd);
+  assert.equal(tool('view', { path: `${HOME}/.copilot/session-state/s1/files/notes.md` }), 'allow');
+  assert.equal(tool('view', { path: `${HOME}/.ssh/id_ed25519.pub` }), 'allow');
+});
+
+test('this computer: choosing another identity, pushing over SSH and driving the browser are refused', () => {
+  for (const cmd of [
+    'GH_TOKEN=abc gh pr create --fill', 'export GITHUB_TOKEN=abc', 'env GH_CONFIG_DIR=/tmp/owner gh api user',
+    'GIT_SSH_COMMAND="ssh -i k" git push origin feat/x', 'git config --global credential.helper store',
+    'git config url.git@github.com:.insteadOf https://github.com/', 'git -c core.sshCommand="ssh -i k" push origin feat/x',
+    'git remote set-url origin git@github.com:o/r.git', 'git remote add mine ssh://git@github.com/o/r.git',
+    'git push git@github.com:o/r.git feat/x', 'git push ssh://git@ssh.github.com:443/o/r.git feat/x',
+    `osascript -e 'tell application "Safari" to do JavaScript "document.cookie" in document 1'`,
+    `osascript -e 'tell application "System Events" to keystroke "y"'`,
+  ]) assert.equal(run(cmd), 'deny', cmd);
+  for (const cmd of [
+    'unset GH_TOKEN', 'env -u GH_TOKEN gh pr view 1', 'git config --get credential.helper', 'git config get credential.helper',
+    'git config --global user.name "Agent Bot"', 'git push -u origin feat/x', 'git push https://github.com/o/r.git feat/x',
+    'echo "GH_TOKEN is set by the workflow" > notes.md', `osascript -e 'display notification "done"'`,
+  ]) assert.equal(run(cmd), 'allow', cmd);
+});
+
+test('this computer: what decides who the tools act as — VS Code, Copilot, gh, SSH, git — is changed by a person', () => {
+  const edit = (path) => evaluateToolCall(JSON.stringify({ tool_name: 'Edit', tool_input: { path, old_str: 'a', new_str: 'b' } })).decision;
+  assert.equal(edit(`${SUPPORT}/Code/User/settings.json`), 'deny');
+  assert.equal(edit(`${SUPPORT}/Code - Insiders/User/mcp.json`), 'deny');
+  assert.equal(edit(`${SUPPORT}/Code/User/profiles/1a2b/settings.json`), 'deny');
+  assert.equal(edit(`${HOME}/.copilot/mcp-config.json`), 'deny');
+  assert.equal(edit(`${HOME}/.gitconfig`), 'deny');
+  assert.equal(edit(`${HOME}/.config/gh/config.yml`), 'deny');
+  for (const cmd of [
+    'echo "[credential]" >> ~/.gitconfig', "cat > ~/.ssh/config <<'EOF'\nHost github.com\nEOF",
+    `sed -i '' 's/readonly//' "${SUPPORT}/Code/User/mcp.json"`, 'cp /tmp/mine.json ~/.copilot/mcp-config.json',
+  ]) assert.equal(run(cmd), 'deny', cmd);
+  assert.equal(edit(`${HOME}/.copilot/session-state/s1/files/plan.md`), 'allow', 'the agent\'s own session notes are its work');
+  assert.equal(edit('docs/eos/user-manual.md'), 'allow');
+});
+
+test('a push is judged by where its remote points: GitHub over SSH uses whatever key this computer holds', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'eos-hook-remote-'));
+  try {
+    const git = (...args) => boundedSpawnSync('git', args, { cwd: dir });
+    git('init', '-q');
+    const push = (command) => evaluateToolCall(JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: dir })).decision;
+    assert.equal(push('git push origin feat/x'), 'allow', 'no remote: nothing to tell');
+    git('remote', 'add', 'origin', 'git@github.com:o/r.git');
+    assert.equal(push('git push origin feat/x'), 'deny');
+    assert.equal(push('git push -u origin HEAD:feat/x'), 'deny');
+    git('remote', 'set-url', 'origin', 'https://github.com/o/r.git');
+    assert.equal(push('git push origin feat/x'), 'allow');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

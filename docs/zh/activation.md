@@ -30,12 +30,13 @@
 
 ## 一、拿回"强制权威"轴（约 +4 分）——每个真实仓库都应做
 
-- [ ] Agent 账户：Agent 以它自己的 GitHub 账户工作，没有管理员权限、没有 `workflow` 范围，并在它自己的电脑用户里运行
+- [ ] Agent 账户：Agent 以它自己的 GitHub 账户工作，没有管理员权限、没有 `workflow` 范围，而且它能用的任何工具都不持有你的权限
   - **为什么**：用*你的*凭据工作的 Agent 能做你能做的一切——合并、改规则、推送发布 tag。只有当它是"另一个人"时，
-    下面的规则才约束得住它。（ADR-025；2026-10-31 的审计。）
-  - **步骤**：每台电脑一次——见附录 D.5（创建账户和含 `repo`、`read:org` 的令牌，绝不含 `workflow`；一个单独的电脑用户；在那里让 `gh`
-    以 Agent 身份登录）。
-  - **验证**：在 Agent 的终端里，`gh auth status` 显示的是 Agent 的账户；`node .github/eos/harden-github.mjs --check --bot <agent-login>` 显示 ✓ agent account。
+    下面的规则才约束得住它。（ADR-025、ADR-026；2026-10-31 的审计。）
+  - **步骤**：每台电脑一次——见附录 D.5（创建账户和含 `repo`、`read:org` 的令牌，绝不含 `workflow`；让 `gh` 以 Agent 身份登录，且只以它的身份；
+    关掉其他会交出你的 GitHub 权限的地方——VS Code 的 git 登录、有写权限的 GitHub MCP 服务器、保存的密码、SSH 密钥）。
+    Agent 可以用你的电脑用户运行；单独的电脑用户是可选项（ADR-026）。
+  - **验证**：`gh auth status` 只显示 Agent 的账户；`node .github/eos/harden-github.mjs --check --bot <agent-login>` 显示 ✓ agent account，且 *this computer* 下每一行都是 ✓。
 
 - [ ] Branch protection: default branch 要求 PR + 必需检查 `verify` + Code Owner 评审
   - **为什么**：没有它，CI 只是"绿灯建议"，任何写权限者（或获 `editFiles` 的 agent）可不评审直接合并——

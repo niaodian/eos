@@ -124,7 +124,7 @@ test('eos evidence junit refuses a report older than the product tree and import
   assert.equal(dry.code, 0, dry.out);
   assert.equal(dry.json.written, false);
   assert.equal(readFileSync(join(dir, 'docs/evidence/test-run.json'), 'utf8'), before);
-  const imported = runJson(dir, ['evidence', 'junit', REPORT, '--write'], { ...LOCAL, GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'acme/app', GITHUB_RUN_ID: '7' });
+  const imported = runJson(dir, ['evidence', 'junit', REPORT, '--write'], { ...LOCAL, GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'acme/app', GITHUB_RUN_ID: '7', GITHUB_RUN_ATTEMPT: '1' });
   assert.equal(imported.code, 0, imported.out);
   const summary = testRun(dir);
   assert.deepEqual(summary.producer, { type: 'ci', name: 'github-actions', runRef: 'https://github.com/acme/app/actions/runs/7' });

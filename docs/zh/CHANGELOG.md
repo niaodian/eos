@@ -7,6 +7,16 @@
 > [GitHub Releases](https://github.com/niaodian/eos/releases)。EOS 多久发一次版、补丁版可以包含什么：
 > [CONTRIBUTING.md](../../CONTRIBUTING.md#release-cadence)。
 
+## eos-2.9.0 — unreleased
+
+- **Agent 可以用你的电脑用户运行**（ADR-026，修订 ADR-025 的决定 1）。单独的电脑用户在最需要它的地方行不通：在维护者自己的电脑上，GitHub Copilot 无法在第二个 macOS 用户下登录。现在 Agent 在同一个电脑用户下运行，它的工具以它自己的 GitHub 账户行事，而你的 GitHub 权限从它能用的每个工具里被拿走。在 Copilot 能用的地方，单独的电脑用户仍是更强的选项
+- **附录 D.5 按一个电脑用户重写**——Agent 的账户和令牌在浏览器的无痕窗口里创建；GitHub CLI 只持有 Agent 的账户（`gh auth logout --user <you>`、Agent 的令牌、`gh auth setup-git`）；VS Code 的 `git.terminalAuthentication` 与 `github.gitAuthentication` 关闭，Copilot 只申请最小权限（`"github.copilot.advanced.authPermissions": "minimal"`）；没有带写权限的 GitHub MCP 服务器，也没有以你的身份登录的 GitHub Pull Requests 扩展；没有你保存的 GitHub 密码或 SSH 密钥。D.0、D.1、D.4、D.6、激活项 *Agent 账户* 与 `/eos-init` 随之更新
+- **`harden-github.mjs --apply` 只为一次运行让所有者登录**——当 GitHub CLI 是 Agent 的账户时，它会询问是否通过浏览器让你登录到一个一次性文件夹（不碰钥匙串），完成修改后删除该文件夹，因此你的令牌绝不会留在 Agent 工作的地方。随后 Agent 的账户自己接受邀请：没有人需要在浏览器里以 Agent 的身份登录
+- **`--check` 也检查这台电脑**——GitHub CLI 以哪个账户行事、是否还有别的账户处于登录状态、VS Code 的 git 登录与 Copilot 的权限模式、带写权限的 GitHub MCP 服务器、git 能找到的 GitHub 密码，以及登记在仓库所有者名下的 SSH 密钥。它只读取名字、设置和公钥，从不读取机密，并把这些计入结论。以 Agent 的账户运行时，它现在也能确认默认分支：它看不到谁能绕过规则集，但能看到 Agent 自己不能
+- **破坏性变更——护栏覆盖这台电脑上的凭据与身份**，在 EOS 自己的仓库中同样生效：用任何工具读取保存凭据的地方（钥匙串、`gh` 的令牌文件、`.git-credentials`、SSH 私钥、浏览器与 VS Code 的存储）；`security … -w`、`git credential fill` 与 `gh auth status --show-token`；通过 `GH_TOKEN=`、`GH_CONFIG_DIR=`、`GIT_SSH_COMMAND=`、`GIT_ASKPASS=` 或 git 的 credential、`insteadOf`、SSH 命令设置换用别的身份；通过 SSH 推送到 GitHub（按 URL，或经由指向它的远程）；用 AppleScript 操控浏览器、桌面或"钥匙串访问"；以及编辑 VS Code 的用户设置与 MCP 配置、Copilot 的配置、`gh` 与 git 的全局配置或 `~/.ssh/`。以前能通过的命令现在可能被拒绝。`gh auth … --help` 不受影响
+- **修复**——当检出在默认分支上时，一个护栏测试会失败（`secret-rules.test.mjs`，未写分支的 force-with-lease 推送）；现在它写明了分支
+- **已知局限**——一个电脑用户弱于两个：挡在 Agent 和你的浏览器、钥匙串之间的，是 macOS 的授权提示和你对它的回答，所以凡不是你发起的提示一律拒绝。Agent 自己的令牌按设计就在它够得着的地方；约束它的是令牌范围和规则集。批准人姓名（P1、P3、P4）、伪造证据（P2）与确认复用（F11）仍未解决，与 eos-2.8.0 相同
+
 ## eos-2.8.0 — 2026-11-21
 
 - **一次由维护者要求的安全版本**（ADR-025；eos-2.7.0 的封版条款同时允许这两类改动）。2026-10-31 的审计复现了在仓库中工作的 Agent 绕过门禁的七种方式——以它自己键入的名字批准（P1、P3、P4）、为失败的门禁记录证据（P2）、替换发布密钥（P5）、在无人检查的情况下改动治理文件（P6）。把密钥藏在程序里无济于事：程序运行在 Agent 所在的机器上，Agent 可以让程序替它签名，或直接从中读出密钥。真正守得住的是 GitHub——前提是 Agent 是"另一个人"。门禁本身没有改变
