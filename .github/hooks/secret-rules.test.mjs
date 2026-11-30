@@ -98,7 +98,7 @@ test('hook: commands, content, prose and removed text get the rules that fit the
   assert.equal(call({ path: 'README.md', file_text: `use ${Q}${SK}${Q}` }), 'deny', 'documentation may not contain a secret');
   assert.equal(call({ path: 'a.js', old_str: `${PW} = ${Q}${VAL}${Q}`, new_str: `${PW} = ${ENVJS}.DB_PASSWORD` }, 'Edit'), 'allow',
     'removing a secret must be possible: the old text is not written');
-  assert.equal(call({ command: 'git ' + 'push --force-with-lease' }, 'Bash'), 'allow');
+  assert.equal(call({ command: 'git ' + 'push --force-with-lease origin feat/x' }, 'Bash'), 'allow', 'named: a bare push is judged by the branch checked out');
   assert.equal(call({ path: 'a.js' }, 'Read'), 'allow');
 });
 
