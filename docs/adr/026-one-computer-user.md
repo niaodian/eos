@@ -46,8 +46,9 @@ the commands it runs (checked: no credential in their environment).
 2. **The manual's D.5 closes each place on the list above.** The GitHub CLI holds the agent's account
    only (`gh auth logout --user <owner>`, then the agent's token); git pushes over HTTPS through it.
    VS Code: `git.terminalAuthentication` and `github.gitAuthentication` off, Copilot in minimal mode,
-   then one sign-out and sign-in. No GitHub MCP server with write access. No stored git password for the
-   owner. No SSH key registered to the owner unless they push over SSH.
+   then one sign-out and sign-in; no other extension signed in with `repo` access (GitHub Pull Requests
+   asks for it, and its tools are the agent's). No GitHub MCP server with write access. No stored git
+   password for the owner. No SSH key registered to the owner unless they push over SSH.
 
 3. **The owner signs in for one `--apply` run, not for good.** When the GitHub CLI is the agent's
    account, `harden-github.mjs --apply` asks whether to sign the owner in through the browser into a

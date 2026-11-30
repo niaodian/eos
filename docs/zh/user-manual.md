@@ -2253,13 +2253,13 @@ gh auth status          # 期望：yourname-bot，范围 'read:org'、'repo'—�
 
    你的提交仍署你的名字；推送和 PR 则由 Agent 的账户完成。
 4. **关掉其他会交出你的 GitHub 权限的地方。** `node .github/eos/harden-github.mjs --check` 会列出这台电脑上还开着的地方。常见的有：
-   - **VS Code**——在用户设置里（*Preferences: Open User Settings (JSON)*）加入 `"git.terminalAuthentication": false`、`"github.gitAuthentication": false` 和 `"github.copilot.advanced.authPermissions": "minimal"`。然后在 VS Code 里退出 GitHub 登录（左下角"账户"菜单），等 Copilot 提示时再登录：此后 Copilot 持有的你的账户就不带 `repo` 或 `workflow` 权限。
+   - **VS Code**——在用户设置里（*Preferences: Open User Settings (JSON)*）加入 `"git.terminalAuthentication": false`、`"github.gitAuthentication": false` 和 `"github.copilot.advanced.authPermissions": "minimal"`。然后在 VS Code 里退出 GitHub 登录（左下角"账户"菜单），等 Copilot 提示时再登录：此后 Copilot 持有的你的账户就不带 `repo` 或 `workflow` 权限。在浏览器里审阅拉取请求，并卸载 GitHub Pull Requests 扩展或拒绝它的登录请求：它会申请你账户的 `repo` 权限，而 Agent 可以使用它的工具。
    - **GitHub MCP**——删除有写权限的 GitHub MCP 服务器（*MCP: Open User Configuration*），或把它的 url 改成以 `/readonly` 结尾。
    - **git 为你的账户保存的密码**——macOS 上运行：`printf 'protocol=https\nhost=github.com\nusername=<you>\n\n' | git credential-osxkeychain erase`。
    - **登记在你名下的 SSH 密钥**——如果你不通过 SSH 推送到 GitHub，就在 https://github.com/settings/keys 删除它。
 5. **在 Agent 工作的每个仓库里，用 `--bot yourname-bot` 运行 D.1。**
 
-**这挡不住什么。** Agent 仍以你的身份运行，所以站在它和你的浏览器、钥匙串之间的是 macOS：当一个程序要读取另一个应用的数据或钥匙串项目，或要控制某个应用时，macOS 会先问你。**凡不是你自己发起的这类提示，一律拒绝。** 守卫会拒绝常见的途径——读取保存凭据的地方、换用别的身份、通过 SSH 推送、修改 VS Code 或 GitHub CLI 的设置——而 `--check` 会报告此后发生的变化。无论如何都守得住的是 D.1：没有你在 GitHub 上的批准，任何东西都进不了默认分支，也发布不了任何版本。
+**这挡不住什么。** Agent 仍以你的身份运行，所以站在它和你的浏览器、钥匙串之间的是 macOS：当一个程序要读取另一个应用的数据或钥匙串项目，或要控制某个应用时，macOS 会先问你。**凡不是你自己发起的这类提示，一律拒绝**——VS Code 询问某个扩展能否用 GitHub 登录时也一样。 守卫会拒绝常见的途径——读取保存凭据的地方、换用别的身份、通过 SSH 推送、修改 VS Code 或 GitHub CLI 的设置——而 `--check` 会报告此后发生的变化。无论如何都守得住的是 D.1：没有你在 GitHub 上的批准，任何东西都进不了默认分支，也发布不了任何版本。
 
 **在可行的地方更进一步：单独的电脑用户。** 如果 GitHub Copilot 能在第二个电脑用户里登录——在 EOS 维护者自己的电脑上不能（ADR-026）——就让 Agent 在那里工作。那样它完全碰不到你的文件、钥匙串和浏览器；第 1–4 步在那个用户里照做即可。
 
