@@ -110,6 +110,11 @@ Print this list, then do each one with the user:
    already works as its own GitHub account. If not, walk them through D.5 step by step — creating an
    account and a token is something only they can do — and say why in one sentence: an agent working
    with their credentials can merge, change the rules and push a release tag, so no rule holds it.
+   You run as their computer user, so D.5 step 4 matters as much as the token: it turns off the other
+   places that hand out their GitHub access (VS Code's git sign-in, a GitHub MCP server with write
+   access, a stored password, an SSH key). Do not suggest a second computer user unless they ask —
+   GitHub Copilot may not sign in there (ADR-026). Every change in D.5 is theirs to make; the
+   guardrail refuses them from you.
 
    **b. Find out whether protection is even enforceable**, because on GitHub Free **rulesets are not
    enforced on private repositories** — GitHub accepts the ruleset and then ignores it:
@@ -133,7 +138,9 @@ Print this list, then do each one with the user:
 
    - the person runs, in their own terminal: `node .github/eos/harden-github.mjs --bot <agent-login> --apply`
 
-   They answer `y`, then accept the invitation as the agent's account, from the link it prints.
+   They answer `y`. When the GitHub CLI there is the agent's account, it then asks to sign them in as
+   the owner through the browser for that one run (the sign-in is deleted when it ends), and the
+   agent's account accepts its own invitation. Ask them to run it while no agent session is working.
    Prefer clicking? Appendix D.1 has the same settings by hand.
 
 6. **Verify it yourself — do not hand back homework.** Once they say it is done, check it — read-only:
@@ -143,11 +150,12 @@ Print this list, then do each one with the user:
    ```
 
    - `HARDENED` → check the ledger lines *Agent account* and *Branch protection*.
-   - `NOT HARDENED` → read the ✗ lines back to them; usually one setting is missing or the invitation
-     is not accepted yet.
-   - The first line says **"you: <their login> — an administrator"** while you are running it → **you
-     are working with the owner's credentials.** Say so plainly: that is the gap the hardening exists
-     to close, and Appendix D.5 is the fix. Do not tick *Agent account*.
+   - `NOT HARDENED` → read the ✗ lines back to them; usually one setting is missing, the invitation
+     is not accepted yet, or a line under *this computer* still hands out their GitHub access — each
+     ✗ there says what to change (Appendix D.5 step 4).
+   - The `reading as:` line says **"<their login> — an administrator"** while you are running it →
+     **you are working with the owner's credentials.** Say so plainly: that is the gap the hardening
+     exists to close, and Appendix D.5 is the fix. Do not tick *Agent account*.
    - `gh` missing, offline or `CANNOT CONFIRM` → leave the lines `- [ ]` and say the check was not
      run. Never infer.
    - **On a private repository, prove it by behaviour** as well: a throwaway pull request that makes

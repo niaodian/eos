@@ -37,7 +37,9 @@ separation of duties, and EOS output is supporting evidence, not sole audit evid
 a reference implementation: security fixes and defects only ([ADR-024](docs/adr/024-trust-boundary-and-seal.md)).
 Since eos-2.8.0 the platform side is one command a person runs — `node .github/eos/harden-github.mjs` —
 and the agent works as its own GitHub account, without admin rights
-([ADR-025](docs/adr/025-agent-safe-setup-and-trust-anchors.md), manual Appendix D).
+([ADR-025](docs/adr/025-agent-safe-setup-and-trust-anchors.md), manual Appendix D). Since eos-2.9.0 it
+may run under your own computer user, with your GitHub access kept out of the tools it uses
+([ADR-026](docs/adr/026-one-computer-user.md)).
 
 ## Why EOS
 

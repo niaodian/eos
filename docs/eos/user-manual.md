@@ -2151,15 +2151,15 @@ echo '{"tool_input":{"command":"rm -rf /tmp/x"}}' | node .github/hooks/deny-dang
 
 ## D.0 What you do once, per repository, and never
 
-Since eos-2.8.0 most of this appendix is done **once**. A new project from this template needs one command; after that, EOS checks for you (ADR-025).
+Since eos-2.8.0 most of this appendix is done **once**. A new project from this template needs one command; after that, EOS checks for you (ADR-025). Since eos-2.9.0 none of it needs a second computer user: the agent may run as you, and its tools act as its own GitHub account (ADR-026).
 
 | When | What you do | Time | Where |
 |---|---|---|---|
-| Once per computer | Give the agent its own GitHub account and token, and its own workspace (a separate computer user) | about 30 minutes | D.5 |
-| Once per repository | Run one command in your own terminal, answer `y`, then accept one invitation as the agent's account | about 5 minutes | D.1 |
+| Once per computer | Give the agent its own GitHub account and token, sign the GitHub CLI in as it, and close the other places that hand out your GitHub access | about 20 minutes | D.5 |
+| Once per repository | Run one command in your own terminal and answer `y`; your browser asks you to sign in as yourself for that run only, and the agent accepts its own invitation | about 5 minutes | D.1 |
 | Every pull request | Read what the agent changed, and approve it on GitHub — the one thing only you can do | as long as the review takes | D.6 |
 | Every release | Approve the `release` job in GitHub Actions | one click | D.6 |
-| Never | Checking the setup by hand: `node .github/eos/harden-github.mjs --check` asks GitHub, read-only, and `/eos-init` runs it for you | — | D.1 |
+| Never | Checking the setup by hand: `node .github/eos/harden-github.mjs --check` asks GitHub and looks at this computer, read-only, and `/eos-init` runs it for you | — | D.1 |
 
 ## D.1 Make 3 CI hard gates "required checks" `【Needs org/GitHub settings】`
 
@@ -2176,9 +2176,11 @@ What `--apply` sets up, and only where it is missing:
 1. **The default branch** — a ruleset `eos-main-protection`, **Active**: a pull request; one approval from a Code Owner; the latest push approved by someone else; the `verify` check, from GitHub Actions. Administrators may merge a pull request around it (recorded in the audit log) but never push directly.
 2. **Release tags** (`v*`, `eos-*`) — only administrators create, move or delete them (`eos-release-tags`). A tag starts the release workflow.
 3. **Environment `release`** — you approve every release job before anything is signed or published.
-4. **The agent's account** (`--bot`, see D.5) — invited as a collaborator with write access, never admin. Sign in to GitHub as that account once and accept the invitation; `--apply` prints the link.
+4. **The agent's account** (`--bot`, see D.5) — invited as a collaborator with write access, never admin. When the GitHub CLI on this computer is signed in as that account, as D.5 sets it up, it accepts its own invitation; otherwise sign in to GitHub as it once and accept — `--apply` prints the link.
 
-Run step 3 any time — it only reads. The agent may run it too: it says which credentials it ran with, and whether they could get around the rules (for the agent's account they must not).
+**Your sign-in lasts one run.** When the GitHub CLI here is the agent's account, `--apply` cannot change anything with it. It asks whether to sign you in as the repository's owner for this run: your browser asks you to confirm, the sign-in goes into a throwaway folder, and the folder is deleted when the run ends — your token never stays where the agent works (ADR-026). Run it while no agent session is working.
+
+Run step 3 any time — it only reads. The agent may run it too: it says which credentials it ran with, and whether they could get around the rules (for the agent's account they must not). It also looks at this computer: which account the GitHub CLI acts as, whether another account is still signed in, whether VS Code or a GitHub MCP server hands out your GitHub access, and whether git can find a stored password or an SSH key of yours (D.5).
 
 **Prefer to click?** The same settings by hand — GitHub repository → **Settings → Rules → Rulesets → New branch ruleset**, targeting the default branch:
 
@@ -2228,7 +2230,7 @@ The following are **intentional design trade-offs** in EOS (inherent costs of lo
 |---|---|---|
 | `.vscode/*` is gitignored by default; `mcp.json` remains local after opt-in (audit F2/C2) | Sandbox/approval baseline can be privately changed locally without detection | Repo-provided `settings.json.example`/`mcp.json.example` safety baselines + review; team convention |
 | `bmad-*` skills are installed **user-level** and not pinned (audit H4/T6) | Skill versions/presence differ across machines → agentic behavior is not fully reproducible | Record the team's unified bmad version in `docs/`; critical skills may be vendored/submoduled |
-| Hooks are Preview, per-machine, allow on parse failure, and CI does not call them (audit G2) | Real-time interception of destructive operations is not authoritative and can be bypassed | Authority is D.1 CI hard gates + human review; hooks are only speed bumps. Since eos-2.8.0 they also refuse writes to EOS's records (and fail closed for them), forged identities, approvals, merges and protection changes |
+| Hooks are Preview, per-machine, allow on parse failure, and CI does not call them (audit G2) | Real-time interception of destructive operations is not authoritative and can be bypassed | Authority is D.1 CI hard gates + human review; hooks are only speed bumps. Since eos-2.8.0 they also refuse writes to EOS's records (and fail closed for them), forged identities, approvals, merges and protection changes; since eos-2.9.0, reading stored credentials and changing who the tools act as |
 | agent has `editFiles` (audit H5) | In principle it can modify its own governance files | D.5 the agent's own account + D.2 CODEOWNERS + D.1 required review (blocks once enabled) |
 | `gitleaks` deep scan is an **optional enhancement locally**; if absent it degrades to the built-in rules | Running only zero-dependency built-in regexes is weaker than full gitleaks rules | Built-in `secret-scan.mjs` always runs as a CI hard gate (baseline). Since eos-2.3.0 EOS CI installs a pinned, checksum-verified `gitleaks` and sets `EOS_REQUIRE_GITLEAKS=1`, so there a missing gitleaks fails instead of degrading |
 | **Windows**: core hooks are Node (cross-platform); early `quality.json` once used `sh -c` (round-2 N1 changed it to `node .github/hooks/quality.mjs`, native Windows no longer needs WSL/Git-Bash) | Directory fallback traversal without `git` once showed absolute paths on Windows (normalized with `path.relative`); availability of external tools such as `bmad-*` and `act` (requires Docker Desktop) still varies by platform | Three core hooks + `quality.mjs` are implemented cross-platform; **authoritative quality gate is in CI (`ubuntu-latest`)**, independent of local OS |
@@ -2237,25 +2239,30 @@ The following are **intentional design trade-offs** in EOS (inherent costs of lo
 
 ## D.5 Agent-safe setup: give the agent its own account (once per computer)
 
-The rules in D.1 hold the agent only if it does not work with **your** credentials: an administrator can get around them, and an agent running in your computer account can use whatever that account can — `gh`, git's stored password, a browser where you are signed in. Do this once; every project afterwards reuses it.
+The rules in D.1 hold the agent only if it does not work with **your** GitHub access. The agent usually runs as you — GitHub Copilot is signed in to your computer user — so whatever your computer user can reach, the agent can reach too: the GitHub CLI, git's stored password, an SSH key registered to you, VS Code's sign-in, a GitHub MCP server. This section takes your access out of those places and gives the agent its own. Do it once; every project afterwards reuses it (ADR-026).
 
-1. **Create the agent's GitHub account** — a *machine account*, which GitHub's terms allow for automation: for example `yourname-bot`, with its own e-mail address and two-factor authentication.
-2. **Create its token, signed in as that account**: `https://github.com/settings/tokens/new?description=eos-agent&scopes=repo,read:org`. Keep exactly those two scopes: the GitHub CLI refuses a classic token without `repo` and `read:org` (`gh auth login` reports "error validating token: missing required scopes"), and `repo` reaches only the repositories the account is invited to. **Not** `workflow`, so the agent cannot change CI, and nothing `admin`. It must be a classic token: a fine-grained token cannot be used by a collaborator on a personal repository.
-3. **Give the agent its own workspace — a separate computer user.** macOS: System Settings → Users & Groups → add a **Standard** user, for example `eos-dev`; Windows: a separate standard account. Then, in your own account, run `chmod 700 ~` (on macOS every local user can otherwise read the files in your home folder that its group may read).
-4. **In that user, sign the tools in as the agent:**
+1. **Create the agent's GitHub account** — a *machine account*, which GitHub's terms allow for automation: for example `yourname-bot`, with its own e-mail address and two-factor authentication. Use a private browser window, so your own sign-in stays as it is.
+2. **Create its token, signed in as that account** (in the same private window): `https://github.com/settings/tokens/new?description=eos-agent&scopes=repo,read:org`. Keep exactly those two scopes: the GitHub CLI refuses a classic token without `repo` and `read:org` (`gh auth login` reports "error validating token: missing required scopes"), and `repo` reaches only the repositories the account is invited to. **Not** `workflow`, so the agent cannot change CI, and nothing `admin`. It must be a classic token: a fine-grained token cannot be used by a collaborator on a personal repository.
+3. **Sign the GitHub CLI in as the agent — and only as the agent.** In your own terminal; choose *Paste an authentication token* and paste it:
 
 ```sh
-gh auth login --hostname github.com --with-token < agent-token.txt && rm agent-token.txt
-gh auth setup-git
-git config --global user.name "yourname-bot"
-git config --global user.email "$(gh api user --jq .id)+yourname-bot@users.noreply.github.com"
+gh auth logout --user <you>                                  # your account leaves the CLI; the browser keeps it
+gh auth login --hostname github.com --git-protocol https     # paste the agent's token
+gh auth setup-git                                            # git pushes over HTTPS as the agent's account
 gh auth status          # expect: yourname-bot, scopes 'read:org', 'repo' — and nothing else
 ```
 
-5. **Keep your own identity out of that user.** VS Code there may still be signed in to your GitHub account for Copilot; then do not install the GitHub Pull Requests extension there, set the GitHub MCP server to read-only (`https://api.githubcopilot.com/mcp/readonly`, or `--read-only` for a local one), turn off `git.terminalAuthentication` and `github.gitAuthentication` in VS Code's settings (otherwise VS Code can answer git's password prompt with your account), and let browser automation (Playwright or Chrome DevTools MCP) use its own profile (`--isolated`), never your signed-in browser.
-6. **Run D.1 with `--bot yourname-bot`** in every repository the agent works in.
+   Your commits keep your name; pushes and pull requests are made by the agent's account.
+4. **Close the other places that hand out your GitHub access.** `node .github/eos/harden-github.mjs --check` lists what is still open on this computer. The usual ones:
+   - **VS Code** — in your user settings (*Preferences: Open User Settings (JSON)*) add `"git.terminalAuthentication": false`, `"github.gitAuthentication": false` and `"github.copilot.advanced.authPermissions": "minimal"`. Then sign out of GitHub in VS Code (Accounts menu) and sign in again when Copilot asks: Copilot then holds your account without `repo` or `workflow` access.
+   - **GitHub MCP** — remove a GitHub MCP server with write access (*MCP: Open User Configuration*), or end its url with `/readonly`.
+   - **A stored git password** for your account — on macOS: `printf 'protocol=https\nhost=github.com\nusername=<you>\n\n' | git credential-osxkeychain erase`.
+   - **An SSH key registered to you** — delete it at https://github.com/settings/keys unless you push to GitHub over SSH.
+5. **Run D.1 with `--bot yourname-bot`** in every repository the agent works in.
 
-**Not ready for a second user yet?** In your own account: `gh auth logout --user <you>`, sign `gh` in as the agent as in step 4, and do administrator work in the browser only. That stops an agent using your credentials by accident; it does not stop one that goes looking — your browser session and keychain are still within reach — so treat it as a step towards a separate user, not as a substitute.
+**What this does not stop.** The agent still runs as you, so macOS stands between it and your browser and keychain: it asks you before a program reads another app's data or a keychain item, or controls an application. **Deny any such prompt you did not start yourself.** The guardrail refuses the usual ways in — reading where credentials are kept, choosing another identity, pushing over SSH, editing VS Code's or the GitHub CLI's settings — and `--check` reports what has changed since. What holds regardless is D.1: nothing reaches the default branch, and no release is published, without your approval on GitHub.
+
+**Stronger, where it works: a separate computer user.** If GitHub Copilot can be signed in for a second computer user — on EOS's maintainer's computer it could not (ADR-026) — let the agent work there. Then it cannot reach your files, keychain or browser at all; steps 1–4 apply unchanged inside that user.
 
 ## D.6 What the agent can do afterwards — and what only you can do
 
@@ -2268,6 +2275,7 @@ gh auth status          # expect: yourname-bot, scopes 'read:org', 'repo' — an
 | Change the repository's rules, collaborators or environments | no — it is not an administrator | yes, with D.1 |
 | Write EOS's records (ledger, evidence, waivers, policy lock) by hand | no — the guardrail refuses it; EOS's own commands write them | nobody does |
 | Record an approval (`eos approve`, a waiver's or an acknowledgement's `approver`) | no — the guardrail refuses it | yes |
+| Act as you on GitHub | no — no tool on this computer acts as you with write access (D.5); `--apply` signs you in for one run | yes, in the browser |
 
 What still depends on you is **reading** a pull request before you approve it. The rules guarantee that nothing reaches the default branch without your approval; they cannot judge the change for you. `eos policy diff` lists what a pull request changed in the policy, and a change under `.eos/` or `.github/` deserves the closest reading.
 

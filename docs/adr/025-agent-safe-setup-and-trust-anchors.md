@@ -1,6 +1,6 @@
 # ADR-025 — Agent-safe setup: the agent's own identity, one-command hardening, and the trust anchors in the policy
 
-- Status: Accepted
+- Status: Accepted — decision 1 amended by ADR-026 (no separate computer user is required)
 - Date: 2026-11-01
 - Depends on: ADR-024 (the trust boundary is stated; EOS is sealed), ADR-005 (the external-authority
   boundary — D5 in particular), ADR-014 (the trust chain), ADR-012 (signed releases)
@@ -38,6 +38,8 @@ key, the decision and the check are all out of the agent's reach.
    and never `workflow`, in a
    separate computer user. GitHub's own rules then hold the agent: it cannot change CI, cannot change
    settings, cannot approve as a Code Owner, cannot merge into the default branch.
+   *Amended by ADR-026:* the separate computer user is optional; the agent may run as the person, and
+   its tools act as its own account while the person's access stays out of their reach.
 
 2. **One command per repository, run by its owner: `node .github/eos/harden-github.mjs`.** By default
    it only reads and says what is missing; `--apply` asks, then creates the default-branch ruleset

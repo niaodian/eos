@@ -2145,15 +2145,15 @@ echo '{"tool_input":{"command":"rm -rf /tmp/x"}}' | node .github/hooks/deny-dang
 
 ## D.0 哪些只做一次、哪些每个仓库做一次、哪些永远不必再做
 
-从 eos-2.8.0 起，本附录的大部分内容只需做**一次**。用本模板新建的项目只需一条命令；之后由 EOS 替你检查（ADR-025）。
+从 eos-2.8.0 起，本附录的大部分内容只需做**一次**。用本模板新建的项目只需一条命令；之后由 EOS 替你检查（ADR-025）。从 eos-2.9.0 起，这些都不再需要第二个电脑用户：Agent 可以用你的电脑用户运行，它的工具以它自己的 GitHub 账户行事（ADR-026）。
 
 | 什么时候 | 你要做什么 | 用时 | 在哪一节 |
 |---|---|---|---|
-| 每台电脑一次 | 给 Agent 一个自己的 GitHub 账户和令牌，以及它自己的工作区（一个单独的电脑用户） | 约 30 分钟 | D.5 |
-| 每个仓库一次 | 在你自己的终端里运行一条命令、回答 `y`，再以 Agent 的账户接受一次邀请 | 约 5 分钟 | D.1 |
+| 每台电脑一次 | 给 Agent 一个自己的 GitHub 账户和令牌，让 GitHub CLI 以它的身份登录，并关掉其他会交出你的 GitHub 权限的地方 | 约 20 分钟 | D.5 |
+| 每个仓库一次 | 在你自己的终端里运行一条命令并回答 `y`；浏览器会请你以自己的身份登录，仅限这一次运行，Agent 会自己接受邀请 | 约 5 分钟 | D.1 |
 | 每个 PR | 看 Agent 改了什么，然后在 GitHub 上批准——这是只有你能做的事 | 取决于审阅时长 | D.6 |
 | 每次发布 | 在 GitHub Actions 里批准 `release` 作业 | 点一下 | D.6 |
-| 永远不必 | 手工检查配置：`node .github/eos/harden-github.mjs --check` 会只读地向 GitHub 查询，`/eos-init` 也会替你运行 | — | D.1 |
+| 永远不必 | 手工检查配置：`node .github/eos/harden-github.mjs --check` 会只读地向 GitHub 查询并检查这台电脑，`/eos-init` 也会替你运行 | — | D.1 |
 
 ## D.1 让 3 道 CI 硬门成为"必需检查" `【需组织/GitHub 设置】`
 
@@ -2170,9 +2170,11 @@ node .github/eos/harden-github.mjs --check --bot <agent-login>   # 3. 只读：H
 1. **默认分支**——规则集 `eos-main-protection`，状态 **Active**：必须走 PR；需要一位 Code Owner 的批准；最新一次推送须由他人批准；需要来自 GitHub Actions 的 `verify` 检查。管理员可以通过合并 PR 绕过（会记入审计日志），但永远不能直接推送。
 2. **发布 tag**（`v*`、`eos-*`）——只有管理员能创建、移动或删除（`eos-release-tags`）。打 tag 会启动发布流水线。
 3. **`release` 环境**——每个发布作业在签名或发布之前，都要由你批准。
-4. **Agent 的账户**（`--bot`，见 D.5）——以写权限协作者的身份被邀请，绝不是管理员。以该账户登录 GitHub 一次并接受邀请；`--apply` 会打印链接。
+4. **Agent 的账户**（`--bot`，见 D.5）——以写权限协作者的身份被邀请，绝不是管理员。如果这台电脑上的 GitHub CLI 已按 D.5 以该账户登录，它会自己接受邀请；否则请以该账户登录 GitHub 一次并接受——`--apply` 会打印链接。
 
-第 3 步可以随时运行——它只读取。Agent 也可以运行它：输出会说明用的是哪个身份，以及这个身份能否绕过规则（对 Agent 的账户来说，必须不能）。
+**你的登录只持续这一次运行。** 当这里的 GitHub CLI 是 Agent 的账户时，`--apply` 无法用它修改任何东西。它会询问是否让你以仓库所有者的身份为这一次运行登录：浏览器会请你确认，登录信息放进一个一次性的文件夹，运行结束时该文件夹就被删除——你的令牌绝不会留在 Agent 工作的地方（ADR-026）。请在没有 Agent 会话正在工作时运行它。
+
+第 3 步可以随时运行——它只读取。Agent 也可以运行它：输出会说明用的是哪个身份，以及这个身份能否绕过规则（对 Agent 的账户来说，必须不能）。它还会检查这台电脑：GitHub CLI 以哪个账户行事、是否还有别的账户处于登录状态、VS Code 或 GitHub MCP 服务器是否会交出你的 GitHub 权限，以及 git 能否找到你保存的密码或 SSH 密钥（D.5）。
 
 **更喜欢手动点击？** 同样的设置手工完成——GitHub 仓库 → **Settings → Rules → Rulesets → New branch ruleset**，针对默认分支：
 
@@ -2226,7 +2228,7 @@ cp .vscode/settings.json.example .vscode/settings.json    # 活跃文件保持�
 |---|---|---|
 | `.vscode/*` 默认 gitignore，`mcp.json` opt-in 后本地留存（审计 F2/C2） | 沙箱/审批基线可被本地私改而无人发现 | 随仓 `settings.json.example`/`mcp.json.example` 安全基线 + 评审；团队约定 |
 | `bmad-*` 技能装在**用户级**、未 pin 版本（审计 H4/T6） | 不同机器技能版本/存否不一 → agentic 行为不完全可复现 | 在 `docs/` 记录团队统一的 bmad 版本；关键技能可 vendor/子模块化 |
-| Hooks 是 Preview、逐机器、解析失败放行、CI 不调用（审计 G2） | 破坏性操作实时拦截非权威，可绕过 | 权威在 D.1 的 CI 硬门 + 人工评审；hooks 仅作减速带。从 eos-2.8.0 起它们还会拒绝写入 EOS 的记录（对这些记录出错时也会拒绝）、伪造身份、批准、合并以及修改保护设置 |
+| Hooks 是 Preview、逐机器、解析失败放行、CI 不调用（审计 G2） | 破坏性操作实时拦截非权威，可绕过 | 权威在 D.1 的 CI 硬门 + 人工评审；hooks 仅作减速带。从 eos-2.8.0 起它们还会拒绝写入 EOS 的记录（对这些记录出错时也会拒绝）、伪造身份、批准、合并以及修改保护设置；从 eos-2.9.0 起，还会拒绝读取保存的凭据，以及修改这台电脑上各工具以谁的身份行事 |
 | agent 具 `editFiles`（审计 H5） | 原则上可改自身治理文件 | D.5 Agent 自己的账户 + D.2 CODEOWNERS + D.1 必审（开启后即阻断） |
 | `gitleaks` 深扫在**本地是可选增强**，未装即回退到内置规则 | 只跑零依赖内置正则时，覆盖弱于 gitleaks 全量规则 | 内置 `secret-scan.mjs` 始终作为 CI 硬门运行（保底）。自 eos-2.3.0 起，EOS CI 会安装固定版本、校验过校验和的 `gitleaks` 并设置 `EOS_REQUIRE_GITLEAKS=1`，因此在 CI 中缺少 gitleaks 会失败而不是降级 |
 | **Windows**：核心 hook 为 Node（跨平台）；早期 `quality.json` 曾用 `sh -c`（round-2 N1 已改为 `node .github/hooks/quality.mjs`，原生 Windows 无需 WSL/Git-Bash） | 无 `git` 时的目录回退遍历在 Windows 上曾显示绝对路径（已用 `path.relative` 归一化）；`bmad-*` 与 `act`（需 Docker Desktop）等外部工具的可用性仍随平台 | 三个核心 hook + `quality.mjs` 已按跨平台实现；**权威质量门在 CI（`ubuntu-latest`）**，与本机 OS 无关 |
@@ -2236,25 +2238,30 @@ cp .vscode/settings.json.example .vscode/settings.json    # 活跃文件保持�
 
 ## D.5 Agent 安全配置：给 Agent 一个自己的账户（每台电脑一次）
 
-D.1 的规则只有在 Agent **不用你的凭据**工作时才约束得住它：管理员可以绕过规则，而在你的电脑账户里运行的 Agent，能用你这个账户能用的一切——`gh`、git 保存的密码、已登录的浏览器。这一步只做一次，之后的每个项目都沿用。
+D.1 的规则只有在 Agent **不用你的 GitHub 权限**工作时才约束得住它。Agent 通常以你的身份运行——GitHub Copilot 登录在你的电脑用户里——所以你的电脑用户能碰到的，Agent 也都碰得到：GitHub CLI、git 保存的密码、登记在你名下的 SSH 密钥、VS Code 的登录、GitHub MCP 服务器。本节把你的权限从这些地方拿走，并给 Agent 一个它自己的身份。只做一次，之后的每个项目都沿用（ADR-026）。
 
-1. **创建 Agent 的 GitHub 账户**——一个 *machine account*（GitHub 条款允许用于自动化的账户），例如 `yourname-bot`，使用独立邮箱，并开启两步验证。
-2. **以该账户登录后创建令牌**：`https://github.com/settings/tokens/new?description=eos-agent&scopes=repo,read:org`。范围只保留这两个：GitHub CLI 会拒绝缺少 `repo` 和 `read:org` 的经典令牌（`gh auth login` 会报 "error validating token: missing required scopes"），而 `repo` 只能访问这个账户受邀的仓库。**不要** `workflow`，这样 Agent 改不了 CI，也不要任何 `admin`。必须是经典令牌：fine-grained 令牌不能用于个人仓库的协作者。
-3. **给 Agent 一个自己的工作区——一个单独的电脑用户。** macOS：系统设置 → 用户与群组 → 添加一个**标准**用户，例如 `eos-dev`；Windows：一个单独的标准账户。然后在你自己的账户里运行 `chmod 700 ~`（否则在 macOS 上，任何本地用户都能读到你主目录中对其所在组可读的文件）。
-4. **在那个用户里，让各工具以 Agent 的身份登录：**
+1. **创建 Agent 的 GitHub 账户**——一个 *machine account*（GitHub 条款允许用于自动化的账户），例如 `yourname-bot`，使用独立邮箱，并开启两步验证。请用浏览器的无痕（隐私）窗口操作，这样你自己的登录保持不变。
+2. **以该账户登录后创建令牌**（仍在那个无痕窗口里）：`https://github.com/settings/tokens/new?description=eos-agent&scopes=repo,read:org`。范围只保留这两个：GitHub CLI 会拒绝缺少 `repo` 和 `read:org` 的经典令牌（`gh auth login` 会报 "error validating token: missing required scopes"），而 `repo` 只能访问这个账户受邀的仓库。**不要** `workflow`，这样 Agent 改不了 CI，也不要任何 `admin`。必须是经典令牌：fine-grained 令牌不能用于个人仓库的协作者。
+3. **让 GitHub CLI 以 Agent 的身份登录——而且只以 Agent 的身份。** 在你自己的终端里运行；选择 *Paste an authentication token*，然后粘贴令牌：
 
 ```sh
-gh auth login --hostname github.com --with-token < agent-token.txt && rm agent-token.txt
-gh auth setup-git
-git config --global user.name "yourname-bot"
-git config --global user.email "$(gh api user --jq .id)+yourname-bot@users.noreply.github.com"
+gh auth logout --user <you>                                  # 你的账户退出 CLI；浏览器里仍保持登录
+gh auth login --hostname github.com --git-protocol https     # 粘贴 Agent 的令牌
+gh auth setup-git                                            # git 以 Agent 的账户通过 HTTPS 推送
 gh auth status          # 期望：yourname-bot，范围 'read:org'、'repo'——没有别的
 ```
 
-5. **不要把你自己的身份带进那个用户。** 那里的 VS Code 仍可以用你的 GitHub 账户登录以使用 Copilot；这时不要在那里安装 GitHub Pull Requests 扩展，把 GitHub MCP 服务器设为只读（`https://api.githubcopilot.com/mcp/readonly`，本地服务器用 `--read-only`），在 VS Code 设置里关闭 `git.terminalAuthentication` 和 `github.gitAuthentication`（否则 VS Code 可能用你的账户回应 git 的密码提示），并让浏览器自动化（Playwright 或 Chrome DevTools MCP）使用它自己的 profile（`--isolated`），绝不连接你已登录的浏览器。
-6. **在 Agent 工作的每个仓库里，用 `--bot yourname-bot` 运行 D.1。**
+   你的提交仍署你的名字；推送和 PR 则由 Agent 的账户完成。
+4. **关掉其他会交出你的 GitHub 权限的地方。** `node .github/eos/harden-github.mjs --check` 会列出这台电脑上还开着的地方。常见的有：
+   - **VS Code**——在用户设置里（*Preferences: Open User Settings (JSON)*）加入 `"git.terminalAuthentication": false`、`"github.gitAuthentication": false` 和 `"github.copilot.advanced.authPermissions": "minimal"`。然后在 VS Code 里退出 GitHub 登录（左下角"账户"菜单），等 Copilot 提示时再登录：此后 Copilot 持有的你的账户就不带 `repo` 或 `workflow` 权限。
+   - **GitHub MCP**——删除有写权限的 GitHub MCP 服务器（*MCP: Open User Configuration*），或把它的 url 改成以 `/readonly` 结尾。
+   - **git 为你的账户保存的密码**——macOS 上运行：`printf 'protocol=https\nhost=github.com\nusername=<you>\n\n' | git credential-osxkeychain erase`。
+   - **登记在你名下的 SSH 密钥**——如果你不通过 SSH 推送到 GitHub，就在 https://github.com/settings/keys 删除它。
+5. **在 Agent 工作的每个仓库里，用 `--bot yourname-bot` 运行 D.1。**
 
-**暂时还不想建第二个用户？** 在你自己的账户里：`gh auth logout --user <you>`，按第 4 步让 `gh` 以 Agent 身份登录，管理员操作只在浏览器里做。这能防止 Agent 意外用上你的凭据；但挡不住一个主动去找的 Agent——你的浏览器会话和钥匙串仍在它够得着的地方——所以把它当作迈向单独用户的一步，而不是替代。
+**这挡不住什么。** Agent 仍以你的身份运行，所以站在它和你的浏览器、钥匙串之间的是 macOS：当一个程序要读取另一个应用的数据或钥匙串项目，或要控制某个应用时，macOS 会先问你。**凡不是你自己发起的这类提示，一律拒绝。** 守卫会拒绝常见的途径——读取保存凭据的地方、换用别的身份、通过 SSH 推送、修改 VS Code 或 GitHub CLI 的设置——而 `--check` 会报告此后发生的变化。无论如何都守得住的是 D.1：没有你在 GitHub 上的批准，任何东西都进不了默认分支，也发布不了任何版本。
+
+**在可行的地方更进一步：单独的电脑用户。** 如果 GitHub Copilot 能在第二个电脑用户里登录——在 EOS 维护者自己的电脑上不能（ADR-026）——就让 Agent 在那里工作。那样它完全碰不到你的文件、钥匙串和浏览器；第 1–4 步在那个用户里照做即可。
 
 ## D.6 之后 Agent 能做什么——以及只有你能做什么
 
@@ -2267,6 +2274,7 @@ gh auth status          # 期望：yourname-bot，范围 'read:org'、'repo'—�
 | 修改仓库的规则、协作者或环境 | 不能——它不是管理员 | 可以，用 D.1 |
 | 手工写 EOS 的记录（账本、证据、豁免、策略锁） | 不能——守卫会拒绝；这些由 EOS 自己的命令写入 | 谁都不写 |
 | 记录批准（`eos approve`、豁免或确认里的 `approver`） | 不能——守卫会拒绝 | 可以 |
+| 以你的身份在 GitHub 上行事 | 不能——这台电脑上没有任何工具以你的身份持有写权限（D.5）；`--apply` 只为一次运行让你登录 | 可以，在浏览器里 |
 
 仍然要靠你的，是在批准之前**读**这个 PR。规则保证没有你的批准就没有任何东西进入默认分支；它们替你判断不了改动本身。`eos policy diff` 会列出 PR 对策略做了哪些修改，`.eos/` 或 `.github/` 下的改动最值得仔细看。
 
